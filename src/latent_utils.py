@@ -38,7 +38,7 @@ def extract_latents(
 
     with torch.no_grad():
         for batch in loader:
-            images, fnames = batch
+            images, fnames, *_ = batch
             images = images.to(device)
 
             if model.is_vae:

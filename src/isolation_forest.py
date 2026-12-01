@@ -11,6 +11,7 @@ Threshold Methods:
 Final anomaly set = consensus (flagged by ≥2 of 3 methods).
 """
 
+import os
 from pathlib import Path
 from typing import Tuple, Dict, List, Optional
 
@@ -39,22 +40,27 @@ def load_metadata(csv_path: str) -> pd.DataFrame:
     return df
 
 
-def extract_source_id(filename: str) -> str:
+def extract_source_id(
+    filename: str,
+    crop_index_map: Optional[Dict[str, str]] = None,
+) -> str:
     """Extract source_image_id from an image filename.
-    
-    Attempts to parse the source ID from the filename by removing
-    the file extension and any crop-index suffixes.
-    
-    Args:
-        filename: Image filename (e.g., 'ESP_012345_1234_crop_001.png').
-    
-    Returns:
-        Source image ID string.
+
+    Uses ``crop_index_map`` (from ``crop_metadata_index.csv``) when available,
+    falling back to ``CROP_INDEX_PATH`` env var or ``_crop`` filename parsing.
     """
-    # Remove extension
+    if crop_index_map is not None and filename in crop_index_map:
+        return crop_index_map[filename]
+
+    crop_index_path = os.environ.get("CROP_INDEX_PATH")
+    if crop_index_path and Path(crop_index_path).exists():
+        df = pd.read_csv(crop_index_path)
+        if "filename" in df.columns and "source_image_id" in df.columns:
+            lookup = dict(zip(df["filename"], df["source_image_id"].astype(str)))
+            if filename in lookup:
+                return lookup[filename]
+
     name = Path(filename).stem
-    # Try to extract the base source ID (before '_crop' or similar suffix)
-    # Adjust this parsing logic based on actual filename conventions
     parts = name.split("_crop")
     return parts[0] if len(parts) > 1 else name
 
@@ -63,6 +69,7 @@ def build_features(
     latents: np.ndarray,
     filenames: List[str],
     metadata_path: str = None,
+    crop_index_path: str = None,
 ) -> Tuple[np.ndarray, pd.DataFrame]:
     """Build combined feature vectors by fusing latent embeddings with metadata.
     
@@ -74,15 +81,33 @@ def build_features(
         latents: Numpy array of shape (N, latent_dim).
         filenames: List of N filenames.
         metadata_path: Optional path to source_image_metadata.csv.
+        crop_index_path: Optional path to crop_metadata_index.csv mapping
+                         crop filenames to source_image_id.
     
     Returns:
         Tuple of (features, info_df) where:
             features: Combined feature array of shape (N, D)
             info_df: DataFrame with filename, source_id, and metadata columns
     """
+    # Resolve crop_metadata_index.csv mapping if available
+    crop_index_map = None
+    resolved_crop_index = crop_index_path or os.environ.get("CROP_INDEX_PATH")
+    if resolved_crop_index is None and metadata_path is not None:
+        sibling = Path(metadata_path).parent / "crop_metadata_index.csv"
+        if sibling.exists():
+            resolved_crop_index = str(sibling)
+    if resolved_crop_index and Path(resolved_crop_index).exists():
+        idx_df = pd.read_csv(resolved_crop_index)
+        if "filename" in idx_df.columns and "source_image_id" in idx_df.columns:
+            crop_index_map = dict(
+                zip(idx_df["filename"], idx_df["source_image_id"].astype(str))
+            )
+
     # Create base info DataFrame
     info_df = pd.DataFrame({"filename": filenames})
-    info_df["source_image_id"] = info_df["filename"].apply(extract_source_id)
+    info_df["source_image_id"] = info_df["filename"].apply(
+        lambda fn: extract_source_id(fn, crop_index_map=crop_index_map)
+    )
 
     if metadata_path is not None and Path(metadata_path).exists():
         meta_df = load_metadata(metadata_path)
@@ -114,7 +139,14 @@ def build_features(
                 "fall": np.pi, "autumn": np.pi,
                 "winter": 3 * np.pi / 2,
             }
-            season_vals = info_df["season"].str.lower().map(season_map)
+            season_vals = (
+                info_df["season"]
+                .astype(str)
+                .str.lower()
+                .str.split("-")
+                .str[-1]
+                .map(season_map)
+            )
             season_vals = season_vals.fillna(0.0)
             season_sin = np.sin(season_vals.values).reshape(-1, 1)
             season_cos = np.cos(season_vals.values).reshape(-1, 1)

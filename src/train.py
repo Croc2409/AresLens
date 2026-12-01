@@ -155,7 +155,7 @@ def train_model(
     criterion = CombinedLoss(alpha=alpha, beta=beta, gamma=gamma).to(device)
     optimizer = torch.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
     scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(
-        optimizer, mode="min", factor=0.5, patience=5, verbose=True
+        optimizer, mode="min", factor=0.5, patience=5
     )
 
     # History tracking

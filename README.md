@@ -55,10 +55,15 @@ AresLens/
 
 Detailed methodology, geological analysis, final results, and architecture evolution are available in the `report/` directory.
 
-## Setup
+## Setup & Running
 
 ```bash
 pip install -r requirements.txt
 ```
 
-Run the notebooks sequentially from Phase 1 through Phase 4.
+Run the notebooks in `notebooks/` sequentially from Phase 1 through Phase 4 (`01_Phase1_Deep_Latent_Compression.ipynb` → `04_Phase4_Architecture_Journal.ipynb`). All notebooks resolve paths relative to the repository root automatically.
+
+### Data & Outputs
+- **Included sample data:** `images/` includes 611 sample 227×227 HiRISE crops, and `data/` contains `crop_metadata_index.csv` (10,422 rows) and `source_image_metadata.csv` (172 source observations). `MarsHiRISEDataset` automatically indexes whichever crops are present on disk.
+- **Full dataset (optional):** If you have the full 10,422-crop image set, place it in `data/images/` (ignored by git) — the notebooks automatically prefer `data/images/` when present and otherwise fall back to `images/`.
+- **Checkpoints & artifacts:** Model checkpoints, latent vectors, novelty scores, and plots are written to `outputs/` during Phase 1 and consumed by Phases 2–4. Metrics documented in `report/` reflect the full 10,422-crop evaluation run.

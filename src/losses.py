@@ -92,10 +92,15 @@ class SSIMLoss(nn.Module):
             - mu_xy
         )
 
+        # Clamp floating-point roundoff on near-constant patches.
+        sigma_x_sq = torch.clamp(sigma_x_sq, min=0.0)
+        sigma_y_sq = torch.clamp(sigma_y_sq, min=0.0)
+
         # SSIM formula
         numerator = (2 * mu_xy + self.C1) * (2 * sigma_xy + self.C2)
         denominator = (mu_x_sq + mu_y_sq + self.C1) * (sigma_x_sq + sigma_y_sq + self.C2)
-        ssim_map = numerator / denominator
+        denominator = torch.clamp(denominator, min=1e-4)
+        ssim_map = torch.clamp(numerator / denominator, min=-1.0, max=1.0)
 
         return 1.0 - ssim_map.mean()
 
@@ -112,6 +117,7 @@ def kl_divergence(mu: torch.Tensor, logvar: torch.Tensor) -> torch.Tensor:
     Returns:
         Scalar tensor: mean KL divergence over the batch.
     """
+    logvar = torch.clamp(logvar, min=-10.0, max=10.0)
     return -0.5 * torch.mean(1 + logvar - mu.pow(2) - logvar.exp())
 
 
